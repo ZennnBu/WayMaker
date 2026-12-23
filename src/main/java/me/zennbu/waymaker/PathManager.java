@@ -6,13 +6,13 @@ import org.bukkit.Particle;
 import org.bukkit.World;
 import org.bukkit.block.Block;
 import org.bukkit.block.BlockState;
-import org.bukkit.entity.Player;
+import org.bukkit.entity.Player;\nimport org.bukkit.event.Listener;\nimport org.bukkit.event.EventHandler;\nimport org.bukkit.event.player.PlayerQuitEvent;
 import org.bukkit.configuration.file.YamlConfiguration;
 import java.io.File;
 
 import java.util.*;
 
-public final class PathManager {
+public final class PathManager implements Listener {
     private final WayMakerPlugin plugin;
     private final Map<UUID, Location> first = new HashMap<>(), second = new HashMap<>();
     private final Map<UUID, Integer> widths = new HashMap<>(), curves = new HashMap<>();
@@ -154,27 +154,44 @@ public final class PathManager {
         return false;
     }
 
+    private static final class BuildSession {
+        final Player player;
+        final Location first;
+        final Location second;
+        final World world;
+        final int steps, width, dx, dz, maxChanges;
+        final LinkedHashMap<Block,BlockState> changes = new LinkedHashMap<>();
+        final Random random = new Random();
+        final Material base;
+        final Material[] pattern;
+        org.bukkit.scheduler.BukkitTask task;
+        int currentStep = 0;
+        int lastProgress = -10;
+        BuildSession(Player player, Location first, Location second, int steps, int width, int maxChanges, Material base, Material[] pattern) {
+            this.player=player; this.first=first.clone(); this.second=second.clone(); this.world=first.getWorld();
+            this.steps=steps; this.width=width; this.maxChanges=maxChanges;
+            this.dx=second.getBlockX()-first.getBlockX(); this.dz=second.getBlockZ()-first.getBlockZ();
+            this.base=base; this.pattern=pattern;
+        }
+    }
+    private final Map<UUID,BuildSession> activeBuilds = new HashMap<>();
+
+    public boolean isBuilding(Player p) { return activeBuilds.containsKey(p.getUniqueId()); }
+
     public void build(Player p) {
         if (!plugin.allowed(p, "waymaker.build")) return;
+        if (isBuilding(p)) { plugin.send(p, "already-building"); return; }
         if(!hasSelection(p)){plugin.send(p,"need-both");return;}
         Location a=getFirst(p), b=getSecond(p); World w=a.getWorld();
         List<String> blockedWorlds = plugin.getConfig().getStringList("settings.disabled-worlds");
-        if (blockedWorlds.stream().anyMatch(name -> name.equalsIgnoreCase(w.getName()))) {
-            plugin.send(p, "world-disabled");
-            return;
-        }
+        if (blockedWorlds.stream().anyMatch(name -> name.equalsIgnoreCase(w.getName()))) { plugin.send(p, "world-disabled"); return; }
         int maxDistance = Math.max(1, plugin.getConfig().getInt("settings.max-selection-distance", 256));
-        if (a.distanceSquared(b) > (double) maxDistance * maxDistance) {
-            plugin.send(p, "selection-too-far");
-            return;
-        }
+        if (a.distanceSquared(b) > (double) maxDistance * maxDistance) { plugin.send(p, "selection-too-far"); return; }
         int dx=b.getBlockX()-a.getBlockX(), dz=b.getBlockZ()-a.getBlockZ();
         int steps=Math.max(Math.abs(dx),Math.abs(dz)), width=getWidth(p);
         long estimate=(long)(steps+1)*width;
-        if(estimate>plugin.getConfig().getInt("settings.max-build-blocks",12000)){plugin.send(p,"too-large");return;}
-        LinkedHashMap<Block,BlockState> changes=new LinkedHashMap<>();
         int maxChanges=Math.max(1,plugin.getConfig().getInt("settings.max-build-blocks",12000));
-        Random random=new Random();
+        if(estimate>maxChanges){plugin.send(p,"too-large");return;}
         Material base=getMaterial(p);
         Material[][] patterns={
             {base},
@@ -182,81 +199,133 @@ public final class PathManager {
             {Material.MOSSY_COBBLESTONE,Material.MOSSY_STONE_BRICKS,Material.COBBLESTONE,Material.STONE_BRICKS},
             {Material.STONE_BRICKS,Material.POLISHED_ANDESITE}
         };
-        Material[] pattern=patterns[getMaterialPattern(p)];
-        int built=0;
-        try {
-        for(int i=0;i<=steps;i++){
-            double[] q=point(a,b,i,steps,getCurve(p),getShape(p));
-            int cx=(int)Math.round(q[0]), cz=(int)Math.round(q[1]);
-            double len=Math.max(1.0,Math.sqrt(dx*dx+dz*dz));
-            for(int off=0;off<width;off++){
-                double side=off-(width-1)/2.0;
-                int x=cx+(int)Math.round(-(dz/len)*side), z=cz+(int)Math.round((dx/len)*side);
-                Block surface=w.getHighestBlockAt(x,z);
-                boolean water=surface.getType()==Material.WATER;
-                int y=surface.getY()+(water?1:0)+(int)Math.round(((double)(b.getBlockY()-a.getBlockY())*i/Math.max(1,steps)));
-                y=Math.max(w.getMinHeight()+1,Math.min(w.getMaxHeight()-3,y));
-                if(isAvoidTrees(p)&&nearTree(w,x,y,z)) continue;
-                Block deck=w.getBlockAt(x,y,z);
-                Material chosen;
-                if(getMaterialPattern(p)==0 && !isShuffle(p)) chosen=base;
-                else if(getMaterialPattern(p)==3) chosen=pattern[(i+off)%pattern.length];
-                else chosen=pattern[random.nextInt(pattern.length)];
-                set(changes,deck,chosen,maxChanges); built++;
-                if(isBorders(p)&&(off==0||off==width-1)){
-                    Block border=w.getBlockAt(x,y+1,z);
-                    if(border.getType().isAir()) set(changes,border,Material.STONE_BRICK_WALL,maxChanges);
+        BuildSession session=new BuildSession(p,a,b,steps,width,maxChanges,base,patterns[getMaterialPattern(p)]);
+        activeBuilds.put(p.getUniqueId(),session);
+        plugin.send(p,"build-started");
+        int stepsPerTick=Math.max(1,Math.min(8,plugin.getConfig().getInt("settings.build-steps-per-tick",2)));
+        session.task=plugin.getServer().getScheduler().runTaskTimer(plugin,()->{
+            if (!p.isOnline() || activeBuilds.get(p.getUniqueId()) != session) {
+                rollback(session);
+                return;
+            }
+            try {
+                int processed=0;
+                while(processed<stepsPerTick && session.currentStep<=session.steps) {
+                    buildStep(p,session,session.currentStep);
+                    session.currentStep++;
+                    processed++;
                 }
-                if(isBridge(p)&&water){
-                    Material supportMaterial=switch(getBridgeStyle(p)){case 1->Material.STRIPPED_OAK_LOG;case 2->Material.BASALT;default->Material.COBBLESTONE;};
-                    for(int sy=y-1;sy>w.getMinHeight();sy--){
-                        Block support=w.getBlockAt(x,sy,z);
-                        if(!support.getType().isAir() && support.getType()!=Material.WATER) break;
-                        set(changes,support,supportMaterial,maxChanges);
-                    }
-                    if(off==0 || off==width-1){
-                        Material rail=switch(getBridgeStyle(p)){case 1->Material.OAK_FENCE;case 2->Material.NETHER_BRICK_FENCE;default->Material.COBBLESTONE_WALL;};
-                        Block railing=w.getBlockAt(x,y+1,z);
-                        if(railing.getType().isAir()) set(changes,railing,rail,maxChanges);
-                    }
+                int progress=session.steps==0?100:(int)Math.floor((session.currentStep*100.0)/(session.steps+1));
+                progress=Math.min(100,progress);
+                if(progress>=session.lastProgress+10 && progress<100) {
+                    session.lastProgress=progress-(progress%10);
+                    p.sendMessage(plugin.color("&6&lWayMaker &8» &eBuilding: &f"+progress+"%"));
                 }
-                if(plugin.getConfig().getBoolean("settings.clear-plants",true)){
-                    Block above=deck.getRelative(0,1,0);
-                    if(!above.getType().isAir() && above.isPassable()) set(changes,above,Material.AIR,maxChanges);
+                if(session.currentStep>session.steps) finish(session);
+            } catch(BuildLimitReached ex) {
+                rollback(session);
+                plugin.send(p,"too-large");
+            } catch(Throwable ex) {
+                plugin.getLogger().severe("Build failed for "+p.getName()+": "+ex.getMessage());
+                rollback(session);
+                plugin.send(p,"build-failed");
+            }
+        },1L,1L);
+    }
+
+    private void buildStep(Player p, BuildSession s, int i) {
+        double[] q=point(s.first,s.second,i,s.steps,getCurve(p),getShape(p));
+        int cx=(int)Math.round(q[0]), cz=(int)Math.round(q[1]);
+        double len=Math.max(1.0,Math.sqrt(s.dx*s.dx+s.dz*s.dz));
+        for(int off=0;off<s.width;off++){
+            double side=off-(s.width-1)/2.0;
+            int x=cx+(int)Math.round(-(s.dz/len)*side), z=cz+(int)Math.round((s.dx/len)*side);
+            Block surface=s.world.getHighestBlockAt(x,z);
+            boolean water=surface.getType()==Material.WATER;
+            int y=surface.getY()+(water?1:0)+(int)Math.round(((double)(s.second.getBlockY()-s.first.getBlockY())*i/Math.max(1,s.steps)));
+            y=Math.max(s.world.getMinHeight()+1,Math.min(s.world.getMaxHeight()-3,y));
+            if(isAvoidTrees(p)&&nearTree(s.world,x,y,z)) continue;
+            Block deck=s.world.getBlockAt(x,y,z);
+            Material chosen;
+            if(getMaterialPattern(p)==0 && !isShuffle(p)) chosen=s.base;
+            else if(getMaterialPattern(p)==3) chosen=s.pattern[(i+off)%s.pattern.length];
+            else chosen=s.pattern[s.random.nextInt(s.pattern.length)];
+            set(s.changes,deck,chosen,s.maxChanges);
+            if(isBorders(p)&&(off==0||off==s.width-1)){
+                Block border=s.world.getBlockAt(x,y+1,z);
+                if(border.getType().isAir()) set(s.changes,border,Material.STONE_BRICK_WALL,s.maxChanges);
+            }
+            if(isBridge(p)&&water){
+                Material supportMaterial=switch(getBridgeStyle(p)){case 1->Material.STRIPPED_OAK_LOG;case 2->Material.BASALT;default->Material.COBBLESTONE;};
+                for(int sy=y-1;sy>s.world.getMinHeight();sy--){
+                    Block support=s.world.getBlockAt(x,sy,z);
+                    if(!support.getType().isAir() && support.getType()!=Material.WATER) break;
+                    set(s.changes,support,supportMaterial,s.maxChanges);
                 }
-                if(isDecor(p)&&off==0&&i%5==0){
-                    Block edge=w.getBlockAt(x+(int)Math.signum(-dz),y+1,z+(int)Math.signum(dx));
-                    Block edge2=w.getBlockAt(x-(int)Math.signum(-dz),y+1,z-(int)Math.signum(dx));
-                    if(getDecorationStyle(p)==1){
-                        if(edge.getType().isAir()) set(changes,edge,Material.OAK_FENCE,maxChanges);
-                        if(edge2.getType().isAir()) set(changes,edge2,Material.OAK_FENCE,maxChanges);
-                    } else if(getDecorationStyle(p)==2){
-                        if(edge.getType().isAir()) set(changes,edge,random.nextBoolean()?Material.FERN:Material.FLOWERING_AZALEA,maxChanges);
-                        if(edge2.getType().isAir()) set(changes,edge2,Material.MOSS_CARPET,maxChanges);
-                    } else {
-                        if(edge.getType().isAir()) set(changes,edge,random.nextBoolean()?Material.POPPY:Material.DANDELION,maxChanges);
-                        if(edge2.getType().isAir()) set(changes,edge2,Material.SHORT_GRASS,maxChanges);
-                    }
+                if(off==0 || off==s.width-1){
+                    Material rail=switch(getBridgeStyle(p)){case 1->Material.OAK_FENCE;case 2->Material.NETHER_BRICK_FENCE;default->Material.COBBLESTONE_WALL;};
+                    Block railing=s.world.getBlockAt(x,y+1,z);
+                    if(railing.getType().isAir()) set(s.changes,railing,rail,s.maxChanges);
                 }
-                if(isLights(p)&&off==0&&i%7==0){
-                    Block post=w.getBlockAt(x,y+1,z);
-                    Block lamp=w.getBlockAt(x,y+2,z);
-                    if(post.getType().isAir()&&lamp.getType().isAir()){
-                        set(changes,post,Material.OAK_FENCE,maxChanges);
-                        set(changes,lamp,Material.LANTERN,maxChanges);
-                    }
+            }
+            if(plugin.getConfig().getBoolean("settings.clear-plants",true)){
+                Block above=deck.getRelative(0,1,0);
+                if(!above.getType().isAir() && above.isPassable()) set(s.changes,above,Material.AIR,s.maxChanges);
+            }
+            if(isDecor(p)&&off==0&&i%5==0){
+                Block edge=s.world.getBlockAt(x+(int)Math.signum(-s.dz),y+1,z+(int)Math.signum(s.dx));
+                Block edge2=s.world.getBlockAt(x-(int)Math.signum(-s.dz),y+1,z-(int)Math.signum(s.dx));
+                if(getDecorationStyle(p)==1){
+                    if(edge.getType().isAir()) set(s.changes,edge,Material.OAK_FENCE,s.maxChanges);
+                    if(edge2.getType().isAir()) set(s.changes,edge2,Material.OAK_FENCE,s.maxChanges);
+                } else if(getDecorationStyle(p)==2){
+                    if(edge.getType().isAir()) set(s.changes,edge,s.random.nextBoolean()?Material.FERN:Material.FLOWERING_AZALEA,s.maxChanges);
+                    if(edge2.getType().isAir()) set(s.changes,edge2,Material.MOSS_CARPET,s.maxChanges);
+                } else {
+                    if(edge.getType().isAir()) set(s.changes,edge,s.random.nextBoolean()?Material.POPPY:Material.DANDELION,s.maxChanges);
+                    if(edge2.getType().isAir()) set(s.changes,edge2,Material.SHORT_GRASS,s.maxChanges);
+                }
+            }
+            if(isLights(p)&&off==0&&i%7==0){
+                Block post=s.world.getBlockAt(x,y+1,z);
+                Block lamp=s.world.getBlockAt(x,y+2,z);
+                if(post.getType().isAir()&&lamp.getType().isAir()){
+                    set(s.changes,post,Material.OAK_FENCE,s.maxChanges);
+                    set(s.changes,lamp,Material.LANTERN,s.maxChanges);
                 }
             }
         }
-        } catch (BuildLimitReached ex) {
-            restore(changes);
-            plugin.send(p,"too-large");
-            return;
-        }
-        Deque<LinkedHashMap<Block,BlockState>> history=undo.computeIfAbsent(p.getUniqueId(),k->new ArrayDeque<>());
-        history.push(changes); while(history.size()>10) history.removeLast();
-        redo.remove(p.getUniqueId());
-        p.sendMessage(plugin.color("&6&lWayMaker &8» &aPath generated! &7Changed blocks: &f"+changes.size()));
+    }
+
+    private void finish(BuildSession s) {
+        if(s.task!=null) s.task.cancel();
+        activeBuilds.remove(s.player.getUniqueId());
+        Deque<LinkedHashMap<Block,BlockState>> history=undo.computeIfAbsent(s.player.getUniqueId(),k->new ArrayDeque<>());
+        history.push(s.changes); while(history.size()>10) history.removeLast();
+        redo.remove(s.player.getUniqueId());
+        s.player.sendMessage(plugin.color("&6&lWayMaker &8» &aPath generated! &7Changed blocks: &f"+s.changes.size()+" &8(&a100%&8)"));
+    }
+
+    public void cancelBuild(Player p) {
+        BuildSession s=activeBuilds.get(p.getUniqueId());
+        if(s==null){plugin.send(p,"no-active-build");return;}
+        rollback(s);
+        plugin.send(p,"build-cancelled");
+    }
+
+    private void rollback(BuildSession s) {
+        if(s.task!=null) s.task.cancel();
+        activeBuilds.remove(s.player.getUniqueId(),s);
+        restore(s.changes);
+    }
+
+    public void cancelAllBuilds() {
+        for(BuildSession s:new ArrayList<>(activeBuilds.values())) rollback(s);
+    }
+
+    @EventHandler\n    public void onQuit(PlayerQuitEvent event) { handleQuit(event.getPlayer()); }\n\n    public void handleQuit(Player p) {
+        BuildSession s=activeBuilds.get(p.getUniqueId());
+        if(s!=null) rollback(s);
     }
 
     public void undo(Player p){
