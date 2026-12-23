@@ -7,6 +7,8 @@ settings:
   path-material: STONE_BRICKS
   clear-plants: true
   max-build-blocks: 12000
+  max-selection-distance: 256
+  disabled-worlds: []
 
 messages:
   prefix: "&6&lWayMaker &8» "
@@ -28,3 +30,5 @@ messages:
 
   nothing-redo: "&cThere is no undone path to redo."
   path-redone: "&aYour path has been restored."
+  world-disabled: "&cWayMaker building is disabled in this world."
+  selection-too-far: "&cYour selection is too far apart. Maximum distance: 256 blocks."
