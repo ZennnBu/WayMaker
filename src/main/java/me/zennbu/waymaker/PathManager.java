@@ -6,7 +6,10 @@ import org.bukkit.Particle;
 import org.bukkit.World;
 import org.bukkit.block.Block;
 import org.bukkit.block.BlockState;
-import org.bukkit.entity.Player;\nimport org.bukkit.event.Listener;\nimport org.bukkit.event.EventHandler;\nimport org.bukkit.event.player.PlayerQuitEvent;
+import org.bukkit.entity.Player;
+import org.bukkit.event.Listener;
+import org.bukkit.event.EventHandler;
+import org.bukkit.event.player.PlayerQuitEvent;
 import org.bukkit.configuration.file.YamlConfiguration;
 import java.io.File;
 
@@ -323,7 +326,10 @@ public final class PathManager implements Listener {
         for(BuildSession s:new ArrayList<>(activeBuilds.values())) rollback(s);
     }
 
-    @EventHandler\n    public void onQuit(PlayerQuitEvent event) { handleQuit(event.getPlayer()); }\n\n    public void handleQuit(Player p) {
+    @EventHandler
+    public void onQuit(PlayerQuitEvent event) { handleQuit(event.getPlayer()); }
+
+    public void handleQuit(Player p) {
         BuildSession s=activeBuilds.get(p.getUniqueId());
         if(s!=null) rollback(s);
     }
