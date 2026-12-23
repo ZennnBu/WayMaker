@@ -27,7 +27,7 @@ public final class WayMakerMenu implements Listener {
         inv.setItem(14,item(paths.getMaterial(player),"&6&lPath Material","&7Current: &f"+paths.getMaterial(player).name(),"&eClick to cycle"));
         inv.setItem(16,item(Material.BRICKS,"&e&lBuild Path","&7Width: &f"+paths.getWidth(player),"&eClick to generate"));
         inv.setItem(19,item(Material.PAPER,"&b&lPath Width","&7Current: &f"+paths.getWidth(player),"&eLeft: -1 | Right: +1"));
-        inv.setItem(21,item(Material.CURVED_RAIL,"&d&lCurve Style","&7Level: &f"+paths.getCurve(player),"&eClick to cycle"));
+        inv.setItem(21,item(Material.RAIL,"&d&lCurve Style","&7Level: &f"+paths.getCurve(player),"&eClick to cycle"));
         inv.setItem(23,item(Material.FLOWER_POT,"&a&lDecorations","&7Enabled: &f"+paths.isDecor(player),"&eClick to toggle"));
         inv.setItem(25,item(Material.LANTERN,"&e&lPath Lights","&7Enabled: &f"+paths.isLights(player),"&eClick to toggle"));
         inv.setItem(28,item(Material.OAK_FENCE,"&6&lBridge Support","&7Enabled: &f"+paths.isBridge(player),"&eClick to toggle"));
