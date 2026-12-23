@@ -40,7 +40,8 @@ public final class WayMakerMenu implements Listener {
         inv.setItem(43,item(Material.STONE_BRICK_WALL,"&6&lPath Borders","&7Enabled: &f"+paths.isBorders(player),"&eClick to toggle"));
         inv.setItem(45,item(Material.POLISHED_ANDESITE,"&b&lMaterial Pattern","&7Mode: &f"+paths.materialPatternName(player),"&eClick to cycle"));
         inv.setItem(46,item(Material.FLOWERING_AZALEA,"&a&lDecoration Style","&7Style: &f"+paths.decorationStyleName(player),"&eClick to cycle"));
-        inv.setItem(47,item(Material.OAK_FENCE,"&6&lBridge Style","&7Style: &f"+paths.bridgeStyleName(player),"&eClick to cycle"));\n        inv.setItem(48,paths.isBuilding(player)?item(Material.REDSTONE_BLOCK,"&c&lCancel Build","&7Rollback the active build","&eClick to cancel"):item(Material.GRAY_DYE,"&7&lNo Active Build","&8Start a path to enable cancellation"));
+        inv.setItem(47,item(Material.OAK_FENCE,"&6&lBridge Style","&7Style: &f"+paths.bridgeStyleName(player),"&eClick to cycle"));
+        inv.setItem(48,paths.isBuilding(player)?item(Material.REDSTONE_BLOCK,"&c&lCancel Build","&7Rollback the active build","&eClick to cancel"):item(Material.GRAY_DYE,"&7&lNo Active Build","&8Start a path to enable cancellation"));
         inv.setItem(49,item(Material.BARRIER,"&c&lClose"));
         player.openInventory(inv);
     }
@@ -77,7 +78,8 @@ public final class WayMakerMenu implements Listener {
             case 43 -> paths.toggleBorders(p);
             case 45 -> paths.cycleMaterialPattern(p);
             case 46 -> paths.cycleDecorationStyle(p);
-            case 47 -> paths.cycleBridgeStyle(p);\n            case 48 -> {if(!plugin.allowed(p,"waymaker.cancel"))return;if(paths.isBuilding(p))paths.cancelBuild(p);else plugin.send(p,"no-active-build");}
+            case 47 -> paths.cycleBridgeStyle(p);
+            case 48 -> {if(!plugin.allowed(p,"waymaker.cancel"))return;if(paths.isBuilding(p))paths.cancelBuild(p);else plugin.send(p,"no-active-build");}
             case 49 -> {p.closeInventory();return;}
             default -> {return;}
         }
