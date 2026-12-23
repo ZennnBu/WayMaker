@@ -140,8 +140,19 @@ public final class PathManager {
     }
 
     public void build(Player p) {
+        if (!plugin.allowed(p, "waymaker.build")) return;
         if(!hasSelection(p)){plugin.send(p,"need-both");return;}
         Location a=getFirst(p), b=getSecond(p); World w=a.getWorld();
+        List<String> blockedWorlds = plugin.getConfig().getStringList("settings.disabled-worlds");
+        if (blockedWorlds.stream().anyMatch(name -> name.equalsIgnoreCase(w.getName()))) {
+            plugin.send(p, "world-disabled");
+            return;
+        }
+        int maxDistance = Math.max(1, plugin.getConfig().getInt("settings.max-selection-distance", 256));
+        if (a.distanceSquared(b) > (double) maxDistance * maxDistance) {
+            plugin.send(p, "selection-too-far");
+            return;
+        }
         int dx=b.getBlockX()-a.getBlockX(), dz=b.getBlockZ()-a.getBlockZ();
         int steps=Math.max(Math.abs(dx),Math.abs(dz)), width=getWidth(p);
         long estimate=(long)(steps+1)*width;
