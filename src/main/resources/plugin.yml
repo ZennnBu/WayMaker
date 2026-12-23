@@ -1,0 +1,32 @@
+name: WayMaker
+version: 1.0.0
+main: me.zennbu.waymaker.WayMakerPlugin
+api-version: '1.21'
+author: Zennbu
+description: Create customizable paths with a wand, preview and GUI.
+commands:
+  waymaker:
+    description: Main WayMaker command
+    usage: /waymaker [wand|undo|reload|help]
+    aliases: [wm]
+permissions:
+  waymaker.use:
+    description: Open WayMaker and use the selection wand
+    default: false
+  waymaker.build:
+    description: Build generated paths
+    default: false
+  waymaker.undo:
+    description: Undo your last WayMaker path
+    default: false
+  waymaker.admin:
+    description: Access all WayMaker features
+    default: op
+    children:
+      waymaker.use: true
+      waymaker.build: true
+      waymaker.undo: true
+      waymaker.reload: true
+  waymaker.reload:
+    description: Reload WayMaker configuration
+    default: op
