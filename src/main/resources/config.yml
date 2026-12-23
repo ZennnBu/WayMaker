@@ -25,3 +25,6 @@ messages:
   design-loaded: "&aYour saved design has been loaded."
   design-missing: "&cNo saved design found for you."
   design-error: "&cCould not save your design. Check console."
+
+  nothing-redo: "&cThere is no undone path to redo."
+  path-redone: "&aYour path has been restored."
