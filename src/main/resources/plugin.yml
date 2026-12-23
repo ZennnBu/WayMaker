@@ -7,7 +7,7 @@ description: Create customizable paths with a wand, preview and GUI.
 commands:
   waymaker:
     description: Main WayMaker command
-    usage: /waymaker [wand|undo|redo|reload|help]
+    usage: /waymaker [wand|undo|redo|cancel|reload|help]
     aliases: [wm]
 permissions:
   waymaker.use:
