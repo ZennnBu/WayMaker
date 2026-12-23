@@ -26,7 +26,10 @@ permissions:
       waymaker.use: true
       waymaker.build: true
       waymaker.undo: true
-      waymaker.reload: true
+      waymaker.cancel:
+    description: Cancel an active build and roll it back
+    default: false
+  waymaker.reload: true
   waymaker.reload:
     description: Reload WayMaker configuration
     default: op
