@@ -19,6 +19,12 @@ permissions:
   waymaker.undo:
     description: Undo your last WayMaker path
     default: false
+  waymaker.cancel:
+    description: Cancel an active build and roll it back
+    default: false
+  waymaker.reload:
+    description: Reload WayMaker configuration
+    default: op
   waymaker.admin:
     description: Access all WayMaker features
     default: op
@@ -26,10 +32,5 @@ permissions:
       waymaker.use: true
       waymaker.build: true
       waymaker.undo: true
-      waymaker.cancel:
-    description: Cancel an active build and roll it back
-    default: false
-  waymaker.reload: true
-  waymaker.reload:
-    description: Reload WayMaker configuration
-    default: op
+      waymaker.cancel: true
+      waymaker.reload: true
