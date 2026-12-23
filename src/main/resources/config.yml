@@ -7,7 +7,7 @@ settings:
   path-material: STONE_BRICKS
   clear-plants: true
   max-build-blocks: 12000
-  max-selection-distance: 256
+  max-selection-distance: 256\n  build-steps-per-tick: 2
   disabled-worlds: []
 
 messages:
@@ -31,4 +31,4 @@ messages:
   nothing-redo: "&cThere is no undone path to redo."
   path-redone: "&aYour path has been restored."
   world-disabled: "&cWayMaker building is disabled in this world."
-  selection-too-far: "&cYour selection is too far apart. Maximum distance: 256 blocks."
+  selection-too-far: "&cYour selection is too far apart. Maximum distance: 256 blocks."\n  build-started: "&aPath build started. &7Use &e/waymaker cancel &7to stop it."\n  already-building: "&cYou already have a path build running."\n  no-active-build: "&cYou do not have an active path build."\n  build-cancelled: "&eBuild cancelled. &7All changed blocks have been restored."\n  build-failed: "&cBuild failed. All changed blocks have been restored."
