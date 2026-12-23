@@ -19,7 +19,11 @@ public final class PathManager {
     private final Map<UUID, Integer> shapes = new HashMap<>();
     private final Map<UUID, Material> materials = new HashMap<>();
     private final Map<UUID, Boolean> decor = new HashMap<>(), lights = new HashMap<>(), bridges = new HashMap<>(), avoidTrees = new HashMap<>(), shuffle = new HashMap<>();
-    private final Map<UUID, LinkedHashMap<Block, BlockState>> undo = new HashMap<>();
+    private final Map<UUID, Deque<LinkedHashMap<Block, BlockState>>> undo = new HashMap<>();
+    private final Map<UUID, Deque<LinkedHashMap<Block, BlockState>>> redo = new HashMap<>();
+    private final Map<UUID, Boolean> borders = new HashMap<>();
+    public boolean isBorders(Player p) { return borders.getOrDefault(p.getUniqueId(), false); }
+    public void toggleBorders(Player p) { borders.put(p.getUniqueId(), !isBorders(p)); }
 
     public PathManager(WayMakerPlugin plugin) { this.plugin = plugin; }
     public void setFirst(Player p, Location l) { first.put(p.getUniqueId(), l.clone()); }
@@ -158,11 +162,16 @@ public final class PathManager {
                 int x=cx+(int)Math.round(-(dz/len)*side), z=cz+(int)Math.round((dx/len)*side);
                 Block surface=w.getHighestBlockAt(x,z);
                 boolean water=surface.getType()==Material.WATER;
-                int y=surface.getY()+(water?1:0);
+                int y=surface.getY()+(water?1:0)+(int)Math.round(((double)(b.getBlockY()-a.getBlockY())*i/Math.max(1,steps)));
+                y=Math.max(w.getMinHeight()+1,Math.min(w.getMaxHeight()-3,y));
                 if(isAvoidTrees(p)&&nearTree(w,x,y,z)) continue;
                 Block deck=w.getBlockAt(x,y,z);
                 Material chosen=isShuffle(p)?randomBlocks[random.nextInt(randomBlocks.length)]:base;
                 set(changes,deck,chosen,maxChanges); built++;
+                if(isBorders(p)&&(off==0||off==width-1)){
+                    Block border=w.getBlockAt(x,y+1,z);
+                    if(border.getType().isAir()) set(changes,border,Material.STONE_BRICK_WALL,maxChanges);
+                }
                 if(isBridge(p)&&water){
                     for(int sy=y-1;sy>w.getMinHeight();sy--){
                         Block support=w.getBlockAt(x,sy,z);
@@ -195,15 +204,31 @@ public final class PathManager {
             plugin.send(p,"too-large");
             return;
         }
-        undo.put(p.getUniqueId(),changes);
+        Deque<LinkedHashMap<Block,BlockState>> history=undo.computeIfAbsent(p.getUniqueId(),k->new ArrayDeque<>());
+        history.push(changes); while(history.size()>10) history.removeLast();
+        redo.remove(p.getUniqueId());
         p.sendMessage(plugin.color("&6&lWayMaker &8» &aPath generated! &7Changed blocks: &f"+changes.size()));
     }
 
     public void undo(Player p){
-        LinkedHashMap<Block,BlockState> changes=undo.remove(p.getUniqueId());
-        if(changes==null||changes.isEmpty()){plugin.send(p,"nothing-undo");return;}
-        List<BlockState> states=new ArrayList<>(changes.values()); Collections.reverse(states);
-        for(BlockState state:states) state.update(true,false);
+        Deque<LinkedHashMap<Block,BlockState>> history=undo.get(p.getUniqueId());
+        if(history==null||history.isEmpty()){plugin.send(p,"nothing-undo");return;}
+        LinkedHashMap<Block,BlockState> changes=history.pop();
+        LinkedHashMap<Block,BlockState> redoSnapshot=new LinkedHashMap<>();
+        for(Block block:changes.keySet()) redoSnapshot.put(block,block.getState());
+        restore(changes);
+        redo.computeIfAbsent(p.getUniqueId(),k->new ArrayDeque<>()).push(redoSnapshot);
         plugin.send(p,"path-undone");
+    }
+
+    public void redo(Player p){
+        Deque<LinkedHashMap<Block,BlockState>> history=redo.get(p.getUniqueId());
+        if(history==null||history.isEmpty()){plugin.send(p,"nothing-redo");return;}
+        LinkedHashMap<Block,BlockState> snapshot=history.pop();
+        LinkedHashMap<Block,BlockState> undoSnapshot=new LinkedHashMap<>();
+        for(Block block:snapshot.keySet()) undoSnapshot.put(block,block.getState());
+        restore(snapshot);
+        undo.computeIfAbsent(p.getUniqueId(),k->new ArrayDeque<>()).push(undoSnapshot);
+        plugin.send(p,"path-redone");
     }
 }
