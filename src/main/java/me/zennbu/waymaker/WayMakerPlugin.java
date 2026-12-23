@@ -82,6 +82,10 @@ public final class WayMakerPlugin extends JavaPlugin {
                 player.getInventory().addItem(createWand()).values().forEach(item -> player.getWorld().dropItemNaturally(player.getLocation(), item));
                 send(player, "wand-given");
             }
+            case "redo" -> {
+                if (!allowed(player, "waymaker.undo")) return true;
+                pathManager.redo(player);
+            }
             case "undo" -> {
                 if (!allowed(player, "waymaker.undo")) return true;
                 pathManager.undo(player);
@@ -90,10 +94,11 @@ public final class WayMakerPlugin extends JavaPlugin {
                 player.sendMessage(color("&6&lWayMaker &8- &7Commands"));
                 player.sendMessage(color("&e/waymaker &7- Open the path editor"));
                 player.sendMessage(color("&e/waymaker wand &7- Get the selection wand"));
-                player.sendMessage(color("&e/waymaker undo &7- Undo your last path"));
+                player.sendMessage(color("&e/waymaker undo &7- Undo a previous path"));
+                player.sendMessage(color("&e/waymaker redo &7- Redo an undone path"));
                 player.sendMessage(color("&e/waymaker reload &7- Reload configuration"));
             }
-            default -> player.sendMessage(color("&cUsage: /waymaker [wand|undo|reload|help]"));
+            default -> player.sendMessage(color("&cUsage: /waymaker [wand|undo|redo|reload|help]"));
         }
         return true;
     }
