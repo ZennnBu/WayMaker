@@ -21,7 +21,8 @@ public final class WayMakerPlugin extends JavaPlugin {
         pathManager = new PathManager(this);
         menu = new WayMakerMenu(this, pathManager);
         getServer().getPluginManager().registerEvents(new WayMakerListener(this, pathManager, menu), this);
-        getServer().getPluginManager().registerEvents(menu, this);\n        getServer().getPluginManager().registerEvents(pathManager, this);
+        getServer().getPluginManager().registerEvents(menu, this);
+        getServer().getPluginManager().registerEvents(pathManager, this);
         getLogger().info("WayMaker enabled.");
     }
 
@@ -82,7 +83,11 @@ public final class WayMakerPlugin extends JavaPlugin {
                 player.getInventory().addItem(createWand()).values().forEach(item -> player.getWorld().dropItemNaturally(player.getLocation(), item));
                 send(player, "wand-given");
             }
-            case "cancel" -> {\n                if (!allowed(player, "waymaker.cancel")) return true;\n                pathManager.cancelBuild(player);\n            }\n            case "redo" -> {
+            case "cancel" -> {
+                if (!allowed(player, "waymaker.cancel")) return true;
+                pathManager.cancelBuild(player);
+            }
+            case "redo" -> {
                 if (!allowed(player, "waymaker.undo")) return true;
                 pathManager.redo(player);
             }
@@ -95,7 +100,8 @@ public final class WayMakerPlugin extends JavaPlugin {
                 player.sendMessage(color("&e/waymaker &7- Open the path editor"));
                 player.sendMessage(color("&e/waymaker wand &7- Get the selection wand"));
                 player.sendMessage(color("&e/waymaker undo &7- Undo a previous path"));
-                player.sendMessage(color("&e/waymaker redo &7- Redo an undone path"));\n                player.sendMessage(color("&e/waymaker cancel &7- Cancel and roll back an active build"));
+                player.sendMessage(color("&e/waymaker redo &7- Redo an undone path"));
+                player.sendMessage(color("&e/waymaker cancel &7- Cancel and roll back an active build"));
                 player.sendMessage(color("&e/waymaker reload &7- Reload configuration"));
             }
             default -> player.sendMessage(color("&cUsage: /waymaker [wand|undo|redo|cancel|reload|help]"));
