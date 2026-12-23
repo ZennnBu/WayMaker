@@ -82,9 +82,18 @@ public final class PathManager {
         p.sendMessage(plugin.color("&6&lWayMaker &8» &aPath preview displayed."));
     }
 
-    private void set(Map<Block,BlockState> changes, Block block, Material type) {
+    private static final class BuildLimitReached extends RuntimeException { }
+
+    private void set(Map<Block,BlockState> changes, Block block, Material type, int limit) {
+        if (!changes.containsKey(block) && changes.size() >= limit) throw new BuildLimitReached();
         changes.putIfAbsent(block, block.getState());
         block.setType(type, false);
+    }
+
+    private void restore(Map<Block,BlockState> changes) {
+        List<BlockState> states = new ArrayList<>(changes.values());
+        Collections.reverse(states);
+        for (BlockState state : states) state.update(true, false);
     }
 
     private boolean nearTree(World w, int x, int y, int z) {
@@ -103,10 +112,12 @@ public final class PathManager {
         long estimate=(long)(steps+1)*width;
         if(estimate>plugin.getConfig().getInt("settings.max-build-blocks",12000)){plugin.send(p,"too-large");return;}
         LinkedHashMap<Block,BlockState> changes=new LinkedHashMap<>();
+        int maxChanges=Math.max(1,plugin.getConfig().getInt("settings.max-build-blocks",12000));
         Random random=new Random();
         Material base=getMaterial(p);
         Material[] randomBlocks={Material.STONE_BRICKS,Material.COBBLESTONE,Material.MOSSY_COBBLESTONE,Material.ANDESITE,Material.POLISHED_ANDESITE};
         int built=0;
+        try {
         for(int i=0;i<=steps;i++){
             double[] q=point(a,b,i,steps,getCurve(p));
             int cx=(int)Math.round(q[0]), cz=(int)Math.round(q[1]);
@@ -120,32 +131,38 @@ public final class PathManager {
                 if(isAvoidTrees(p)&&nearTree(w,x,y,z)) continue;
                 Block deck=w.getBlockAt(x,y,z);
                 Material chosen=isShuffle(p)?randomBlocks[random.nextInt(randomBlocks.length)]:base;
-                set(changes,deck,chosen); built++;
+                set(changes,deck,chosen,maxChanges); built++;
                 if(isBridge(p)&&water){
                     for(int sy=y-1;sy>w.getMinHeight();sy--){
                         Block support=w.getBlockAt(x,sy,z);
                         if(!support.getType().isAir() && support.getType()!=Material.WATER) break;
-                        set(changes,support,Material.COBBLESTONE);
+                        set(changes,support,Material.COBBLESTONE,maxChanges);
                     }
                 }
                 if(plugin.getConfig().getBoolean("settings.clear-plants",true)){
                     Block above=deck.getRelative(0,1,0);
-                    if(above.getType().isSolid() && above.getType().getHardness()<=0.1f) set(changes,above,Material.AIR);
+                    if(!above.getType().isAir() && above.isPassable()) set(changes,above,Material.AIR,maxChanges);
                 }
                 if(isDecor(p)&&off==0&&i%5==0){
                     Block edge=w.getBlockAt(x+(int)Math.signum(-dz),y+1,z+(int)Math.signum(dx));
-                    if(edge.getType().isAir()) set(changes,edge,random.nextBoolean()?Material.SHORT_GRASS:Material.FERN);
+                    if(edge.getType().isAir()) set(changes,edge,random.nextBoolean()?Material.SHORT_GRASS:Material.FERN,maxChanges);
                     Block edge2=w.getBlockAt(x-(int)Math.signum(-dz),y+1,z-(int)Math.signum(dx));
-                    if(edge2.getType().isAir()) set(changes,edge2,Material.MOSS_CARPET);
+                    if(edge2.getType().isAir()) set(changes,edge2,Material.MOSS_CARPET,maxChanges);
                 }
                 if(isLights(p)&&off==0&&i%7==0){
-                    Block lamp=w.getBlockAt(x,y+1,z);
-                    Block post=w.getBlockAt(x,y+2,z);
-                    if(lamp.getType().isAir()&&post.getType().isAir()){
-                        set(changes,lamp,Material.LANTERN);
+                    Block post=w.getBlockAt(x,y+1,z);
+                    Block lamp=w.getBlockAt(x,y+2,z);
+                    if(post.getType().isAir()&&lamp.getType().isAir()){
+                        set(changes,post,Material.OAK_FENCE,maxChanges);
+                        set(changes,lamp,Material.LANTERN,maxChanges);
                     }
                 }
             }
+        }
+        } catch (BuildLimitReached ex) {
+            restore(changes);
+            plugin.send(p,"too-large");
+            return;
         }
         undo.put(p.getUniqueId(),changes);
         p.sendMessage(plugin.color("&6&lWayMaker &8» &aPath generated! &7Changed blocks: &f"+changes.size()));
