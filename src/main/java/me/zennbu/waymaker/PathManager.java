@@ -88,11 +88,11 @@ public final class PathManager {
         double t = steps == 0 ? 0 : (double)i / steps;
         double dx = b.getBlockX() - a.getBlockX(), dz = b.getBlockZ() - a.getBlockZ();
         double bend = switch (curve) { case 1 -> 2.0; case 2 -> 5.0; case 3 -> -4.0; default -> 0.0; };
+        double length = Math.max(1.0, Math.sqrt(dx * dx + dz * dz));
         double offset = Math.sin(t * Math.PI) * bend;
         if(shape==1) offset += Math.sin(t*Math.PI*8)*2.0;
         if(shape==2) { double angle=t*Math.PI*2; double radius=Math.max(3.0,length/2.0); return new double[]{(a.getBlockX()+b.getBlockX())/2.0+Math.cos(angle)*radius,(a.getBlockZ()+b.getBlockZ())/2.0+Math.sin(angle)*radius}; }
-        if (shapeModeForCalculation == 99) offset=0;
-        double length = Math.max(1.0, Math.sqrt(dx * dx + dz * dz));
+
         return new double[]{a.getBlockX() + dx*t - (dz/length)*offset, a.getBlockZ() + dz*t + (dx/length)*offset};
     }
 
