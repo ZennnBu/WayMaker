@@ -20,3 +20,8 @@ messages:
   wand-given: "&aWayMaker Wand added to your inventory."
   reloaded: "&aConfiguration reloaded."
   too-large: "&cThat path is too large. Reduce the distance or width."
+
+  design-saved: "&aYour design has been saved."
+  design-loaded: "&aYour saved design has been loaded."
+  design-missing: "&cNo saved design found for you."
+  design-error: "&cCould not save your design. Check console."
