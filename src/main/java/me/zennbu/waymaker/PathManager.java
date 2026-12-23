@@ -22,8 +22,18 @@ public final class PathManager {
     private final Map<UUID, Deque<LinkedHashMap<Block, BlockState>>> undo = new HashMap<>();
     private final Map<UUID, Deque<LinkedHashMap<Block, BlockState>>> redo = new HashMap<>();
     private final Map<UUID, Boolean> borders = new HashMap<>();
+    private final Map<UUID, Integer> materialPatterns = new HashMap<>(), decorationStyles = new HashMap<>(), bridgeStyles = new HashMap<>();
     public boolean isBorders(Player p) { return borders.getOrDefault(p.getUniqueId(), false); }
     public void toggleBorders(Player p) { borders.put(p.getUniqueId(), !isBorders(p)); }
+    public int getMaterialPattern(Player p) { return materialPatterns.getOrDefault(p.getUniqueId(), 0); }
+    public String materialPatternName(Player p) { return new String[]{"Solid", "Stone Mix", "Mossy Mix", "Checker"}[getMaterialPattern(p)]; }
+    public void cycleMaterialPattern(Player p) { materialPatterns.put(p.getUniqueId(), (getMaterialPattern(p)+1)%4); }
+    public int getDecorationStyle(Player p) { return decorationStyles.getOrDefault(p.getUniqueId(), 0); }
+    public String decorationStyleName(Player p) { return new String[]{"Flowers", "Fences", "Garden"}[getDecorationStyle(p)]; }
+    public void cycleDecorationStyle(Player p) { decorationStyles.put(p.getUniqueId(), (getDecorationStyle(p)+1)%3); }
+    public int getBridgeStyle(Player p) { return bridgeStyles.getOrDefault(p.getUniqueId(), 0); }
+    public String bridgeStyleName(Player p) { return new String[]{"Stone", "Wood", "Nether"}[getBridgeStyle(p)]; }
+    public void cycleBridgeStyle(Player p) { bridgeStyles.put(p.getUniqueId(), (getBridgeStyle(p)+1)%3); }
 
     public PathManager(WayMakerPlugin plugin) { this.plugin = plugin; }
     public void setFirst(Player p, Location l) { first.put(p.getUniqueId(), l.clone()); }
@@ -104,15 +114,20 @@ public final class PathManager {
         if (!hasSelection(p)) { plugin.send(p, "need-both"); return; }
         Location a=getFirst(p), b=getSecond(p);
         int steps=Math.max(Math.abs(a.getBlockX()-b.getBlockX()), Math.abs(a.getBlockZ()-b.getBlockZ()));
-        int samples=Math.min(steps, Math.max(2, plugin.getConfig().getInt("settings.preview-points", 80)));
+        int samples=Math.min(steps, Math.max(2, plugin.getConfig().getInt("settings.preview-points", 160)));
         Particle particle;
         try { particle=Particle.valueOf(plugin.getConfig().getString("settings.preview-particle","HAPPY_VILLAGER")); }
         catch (IllegalArgumentException ex) { particle=Particle.HAPPY_VILLAGER; }
         for(int i=0;i<=samples;i++){
             double[] q=point(a,b,i,samples,getCurve(p),getShape(p));
             int x=(int)Math.round(q[0]), z=(int)Math.round(q[1]);
-            int y=a.getWorld().getHighestBlockYAt(x,z)+1;
-            p.spawnParticle(particle,x+0.5,y+0.2,z+0.5,2,0.15,0.05,0.15,0);
+            int y=a.getWorld().getHighestBlockYAt(x,z)+1+(int)Math.round((double)(b.getBlockY()-a.getBlockY())*i/Math.max(1,samples));
+            for(int off=0;off<getWidth(p);off++) {
+                double side=off-(getWidth(p)-1)/2.0;
+                int px=x+(int)Math.round(-((b.getBlockZ()-a.getBlockZ())/Math.max(1.0,Math.hypot(b.getBlockX()-a.getBlockX(),b.getBlockZ()-a.getBlockZ())))*side);
+                int pz=z+(int)Math.round(((b.getBlockX()-a.getBlockX())/Math.max(1.0,Math.hypot(b.getBlockX()-a.getBlockX(),b.getBlockZ()-a.getBlockZ())))*side);
+                p.spawnParticle(particle,px+0.5,y+0.2,pz+0.5,1,0.05,0.03,0.05,0);
+            }
         }
         p.sendMessage(plugin.color("&6&lWayMaker &8» &aPath preview displayed."));
     }
@@ -161,7 +176,13 @@ public final class PathManager {
         int maxChanges=Math.max(1,plugin.getConfig().getInt("settings.max-build-blocks",12000));
         Random random=new Random();
         Material base=getMaterial(p);
-        Material[] randomBlocks={Material.STONE_BRICKS,Material.COBBLESTONE,Material.MOSSY_COBBLESTONE,Material.ANDESITE,Material.POLISHED_ANDESITE};
+        Material[][] patterns={
+            {base},
+            {Material.STONE_BRICKS,Material.COBBLESTONE,Material.ANDESITE,Material.POLISHED_ANDESITE},
+            {Material.MOSSY_COBBLESTONE,Material.MOSSY_STONE_BRICKS,Material.COBBLESTONE,Material.STONE_BRICKS},
+            {Material.STONE_BRICKS,Material.POLISHED_ANDESITE}
+        };
+        Material[] pattern=patterns[getMaterialPattern(p)];
         int built=0;
         try {
         for(int i=0;i<=steps;i++){
@@ -177,17 +198,26 @@ public final class PathManager {
                 y=Math.max(w.getMinHeight()+1,Math.min(w.getMaxHeight()-3,y));
                 if(isAvoidTrees(p)&&nearTree(w,x,y,z)) continue;
                 Block deck=w.getBlockAt(x,y,z);
-                Material chosen=isShuffle(p)?randomBlocks[random.nextInt(randomBlocks.length)]:base;
+                Material chosen;
+                if(getMaterialPattern(p)==0 && !isShuffle(p)) chosen=base;
+                else if(getMaterialPattern(p)==3) chosen=pattern[(i+off)%pattern.length];
+                else chosen=pattern[random.nextInt(pattern.length)];
                 set(changes,deck,chosen,maxChanges); built++;
                 if(isBorders(p)&&(off==0||off==width-1)){
                     Block border=w.getBlockAt(x,y+1,z);
                     if(border.getType().isAir()) set(changes,border,Material.STONE_BRICK_WALL,maxChanges);
                 }
                 if(isBridge(p)&&water){
+                    Material supportMaterial=switch(getBridgeStyle(p)){case 1->Material.STRIPPED_OAK_LOG;case 2->Material.BASALT;default->Material.COBBLESTONE;};
                     for(int sy=y-1;sy>w.getMinHeight();sy--){
                         Block support=w.getBlockAt(x,sy,z);
                         if(!support.getType().isAir() && support.getType()!=Material.WATER) break;
-                        set(changes,support,Material.COBBLESTONE,maxChanges);
+                        set(changes,support,supportMaterial,maxChanges);
+                    }
+                    if(off==0 || off==width-1){
+                        Material rail=switch(getBridgeStyle(p)){case 1->Material.OAK_FENCE;case 2->Material.NETHER_BRICK_FENCE;default->Material.COBBLESTONE_WALL;};
+                        Block railing=w.getBlockAt(x,y+1,z);
+                        if(railing.getType().isAir()) set(changes,railing,rail,maxChanges);
                     }
                 }
                 if(plugin.getConfig().getBoolean("settings.clear-plants",true)){
@@ -196,9 +226,17 @@ public final class PathManager {
                 }
                 if(isDecor(p)&&off==0&&i%5==0){
                     Block edge=w.getBlockAt(x+(int)Math.signum(-dz),y+1,z+(int)Math.signum(dx));
-                    if(edge.getType().isAir()) set(changes,edge,random.nextBoolean()?Material.SHORT_GRASS:Material.FERN,maxChanges);
                     Block edge2=w.getBlockAt(x-(int)Math.signum(-dz),y+1,z-(int)Math.signum(dx));
-                    if(edge2.getType().isAir()) set(changes,edge2,Material.MOSS_CARPET,maxChanges);
+                    if(getDecorationStyle(p)==1){
+                        if(edge.getType().isAir()) set(changes,edge,Material.OAK_FENCE,maxChanges);
+                        if(edge2.getType().isAir()) set(changes,edge2,Material.OAK_FENCE,maxChanges);
+                    } else if(getDecorationStyle(p)==2){
+                        if(edge.getType().isAir()) set(changes,edge,random.nextBoolean()?Material.FERN:Material.FLOWERING_AZALEA,maxChanges);
+                        if(edge2.getType().isAir()) set(changes,edge2,Material.MOSS_CARPET,maxChanges);
+                    } else {
+                        if(edge.getType().isAir()) set(changes,edge,random.nextBoolean()?Material.POPPY:Material.DANDELION,maxChanges);
+                        if(edge2.getType().isAir()) set(changes,edge2,Material.SHORT_GRASS,maxChanges);
+                    }
                 }
                 if(isLights(p)&&off==0&&i%7==0){
                     Block post=w.getBlockAt(x,y+1,z);
