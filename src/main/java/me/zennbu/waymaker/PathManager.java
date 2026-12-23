@@ -7,6 +7,8 @@ import org.bukkit.World;
 import org.bukkit.block.Block;
 import org.bukkit.block.BlockState;
 import org.bukkit.entity.Player;
+import org.bukkit.configuration.file.YamlConfiguration;
+import java.io.File;
 
 import java.util.*;
 
@@ -14,6 +16,7 @@ public final class PathManager {
     private final WayMakerPlugin plugin;
     private final Map<UUID, Location> first = new HashMap<>(), second = new HashMap<>();
     private final Map<UUID, Integer> widths = new HashMap<>(), curves = new HashMap<>();
+    private final Map<UUID, Integer> shapes = new HashMap<>();
     private final Map<UUID, Material> materials = new HashMap<>();
     private final Map<UUID, Boolean> decor = new HashMap<>(), lights = new HashMap<>(), bridges = new HashMap<>(), avoidTrees = new HashMap<>(), shuffle = new HashMap<>();
     private final Map<UUID, LinkedHashMap<Block, BlockState>> undo = new HashMap<>();
@@ -27,6 +30,31 @@ public final class PathManager {
     public void changeWidth(Player p, int n) { widths.put(p.getUniqueId(), Math.max(1, Math.min(Math.max(1, plugin.getConfig().getInt("settings.max-width", 15)), getWidth(p) + n))); }
     public Material getMaterial(Player p) { return materials.getOrDefault(p.getUniqueId(), configuredMaterial()); }
     public int getCurve(Player p) { return curves.getOrDefault(p.getUniqueId(), 0); }
+    public int getShape(Player p) { return shapes.getOrDefault(p.getUniqueId(), 0); }
+    public void cycleShape(Player p) { shapes.put(p.getUniqueId(), (getShape(p)+1)%3); }
+    public String shapeName(Player p) { return new String[]{"Straight","Zigzag","Circle"}[getShape(p)]; }
+    public void applyPreset(Player p) {
+        Material[] preset={Material.STONE_BRICKS,Material.SANDSTONE,Material.MOSSY_COBBLESTONE,Material.NETHER_BRICKS};
+        int n=(getPreset(p)+1)%4; presets.put(p.getUniqueId(),n); materials.put(p.getUniqueId(),preset[n]);
+        decor.put(p.getUniqueId(),n==2); lights.put(p.getUniqueId(),n==0||n==3); shuffle.put(p.getUniqueId(),n==2);
+    }
+    private final Map<UUID,Integer> presets=new HashMap<>();
+    public String presetName(Player p) { return new String[]{"Medieval","Desert","Nature","Nether"}[getPreset(p)]; }
+    private int getPreset(Player p) { return presets.getOrDefault(p.getUniqueId(),0); }
+    public void saveDesign(Player p) {
+        if(!hasSelection(p)){plugin.send(p,"need-both");return;}
+        File file=new File(plugin.getDataFolder(),"designs.yml"); YamlConfiguration y=YamlConfiguration.loadConfiguration(file); String id=p.getUniqueId().toString();
+        y.set(id+".world",getFirst(p).getWorld().getName()); y.set(id+".x1",getFirst(p).getBlockX()); y.set(id+".y1",getFirst(p).getBlockY()); y.set(id+".z1",getFirst(p).getBlockZ());
+        y.set(id+".x2",getSecond(p).getBlockX()); y.set(id+".y2",getSecond(p).getBlockY()); y.set(id+".z2",getSecond(p).getBlockZ()); y.set(id+".width",getWidth(p)); y.set(id+".material",getMaterial(p).name()); y.set(id+".shape",getShape(p));
+        try { y.save(file); plugin.send(p,"design-saved"); } catch(Exception ex) { plugin.send(p,"design-error"); }
+    }
+    public void loadDesign(Player p) {
+        File file=new File(plugin.getDataFolder(),"designs.yml"); if(!file.exists()){plugin.send(p,"design-missing");return;}
+        YamlConfiguration y=YamlConfiguration.loadConfiguration(file); String id=p.getUniqueId().toString(); String world=y.getString(id+".world");
+        if(world==null||plugin.getServer().getWorld(world)==null){plugin.send(p,"design-missing");return;}
+        World w=plugin.getServer().getWorld(world); setFirst(p,new Location(w,y.getInt(id+".x1"),y.getInt(id+".y1"),y.getInt(id+".z1"))); setSecond(p,new Location(w,y.getInt(id+".x2"),y.getInt(id+".y2"),y.getInt(id+".z2")));
+        widths.put(p.getUniqueId(),Math.max(1,Math.min(15,y.getInt(id+".width",3)))); Material m=Material.matchMaterial(y.getString(id+".material","STONE_BRICKS")); if(m!=null&&m.isBlock())materials.put(p.getUniqueId(),m); shapes.put(p.getUniqueId(),Math.max(0,Math.min(2,y.getInt(id+".shape",0)))); plugin.send(p,"design-loaded");
+    }
     public boolean isDecor(Player p) { return decor.getOrDefault(p.getUniqueId(), false); }
     public boolean isLights(Player p) { return lights.getOrDefault(p.getUniqueId(), false); }
     public boolean isBridge(Player p) { return bridges.getOrDefault(p.getUniqueId(), true); }
@@ -56,11 +84,14 @@ public final class PathManager {
         return getFirst(p) != null && getSecond(p) != null && getFirst(p).getWorld().equals(getSecond(p).getWorld());
     }
 
-    private double[] point(Location a, Location b, int i, int steps, int curve) {
+    private double[] point(Location a, Location b, int i, int steps, int curve, int shape) {
         double t = steps == 0 ? 0 : (double)i / steps;
         double dx = b.getBlockX() - a.getBlockX(), dz = b.getBlockZ() - a.getBlockZ();
         double bend = switch (curve) { case 1 -> 2.0; case 2 -> 5.0; case 3 -> -4.0; default -> 0.0; };
         double offset = Math.sin(t * Math.PI) * bend;
+        if(shape==1) offset += Math.sin(t*Math.PI*8)*2.0;
+        if(shape==2) { double angle=t*Math.PI*2; double radius=Math.max(3.0,length/2.0); return new double[]{(a.getBlockX()+b.getBlockX())/2.0+Math.cos(angle)*radius,(a.getBlockZ()+b.getBlockZ())/2.0+Math.sin(angle)*radius}; }
+        if (shapeModeForCalculation == 99) offset=0;
         double length = Math.max(1.0, Math.sqrt(dx * dx + dz * dz));
         return new double[]{a.getBlockX() + dx*t - (dz/length)*offset, a.getBlockZ() + dz*t + (dx/length)*offset};
     }
@@ -74,7 +105,7 @@ public final class PathManager {
         try { particle=Particle.valueOf(plugin.getConfig().getString("settings.preview-particle","HAPPY_VILLAGER")); }
         catch (IllegalArgumentException ex) { particle=Particle.HAPPY_VILLAGER; }
         for(int i=0;i<=samples;i++){
-            double[] q=point(a,b,i,samples,getCurve(p));
+            double[] q=point(a,b,i,samples,getCurve(p),getShape(p));
             int x=(int)Math.round(q[0]), z=(int)Math.round(q[1]);
             int y=a.getWorld().getHighestBlockYAt(x,z)+1;
             p.spawnParticle(particle,x+0.5,y+0.2,z+0.5,2,0.15,0.05,0.15,0);
@@ -119,7 +150,7 @@ public final class PathManager {
         int built=0;
         try {
         for(int i=0;i<=steps;i++){
-            double[] q=point(a,b,i,steps,getCurve(p));
+            double[] q=point(a,b,i,steps,getCurve(p),getShape(p));
             int cx=(int)Math.round(q[0]), cz=(int)Math.round(q[1]);
             double len=Math.max(1.0,Math.sqrt(dx*dx+dz*dz));
             for(int off=0;off<width;off++){
