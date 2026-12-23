@@ -33,6 +33,10 @@ public final class WayMakerMenu implements Listener {
         inv.setItem(28,item(Material.OAK_FENCE,"&6&lBridge Support","&7Enabled: &f"+paths.isBridge(player),"&eClick to toggle"));
         inv.setItem(30,item(Material.OAK_LEAVES,"&2&lAvoid Trees","&7Enabled: &f"+paths.isAvoidTrees(player),"&eClick to toggle"));
         inv.setItem(32,item(Material.MOSSY_COBBLESTONE,"&a&lShuffle Design","&7Enabled: &f"+paths.isShuffle(player),"&eClick to toggle"));
+        inv.setItem(34,item(Material.COMPASS,"&d&lPath Shape","&7Current: &f"+paths.shapeName(player),"&eClick to cycle"));
+        inv.setItem(37,item(Material.BOOK,"&6&lDesign Preset","&7Current: &f"+paths.presetName(player),"&eClick to cycle"));
+        inv.setItem(39,item(Material.WRITABLE_BOOK,"&a&lSave Design","&7Save your current positions and settings"));
+        inv.setItem(41,item(Material.KNOWLEDGE_BOOK,"&b&lLoad Design","&7Load your saved design"));
         inv.setItem(49,item(Material.BARRIER,"&c&lClose"));
         player.openInventory(inv);
     }
@@ -62,6 +66,10 @@ public final class WayMakerMenu implements Listener {
             case 28 -> paths.toggleBridge(p);
             case 30 -> paths.toggleAvoidTrees(p);
             case 32 -> paths.toggleShuffle(p);
+            case 34 -> paths.cycleShape(p);
+            case 37 -> paths.applyPreset(p);
+            case 39 -> paths.saveDesign(p);
+            case 41 -> paths.loadDesign(p);
             case 49 -> {p.closeInventory();return;}
             default -> {return;}
         }
