@@ -37,6 +37,7 @@ public final class WayMakerMenu implements Listener {
         inv.setItem(37,item(Material.BOOK,"&6&lDesign Preset","&7Current: &f"+paths.presetName(player),"&eClick to cycle"));
         inv.setItem(39,item(Material.WRITABLE_BOOK,"&a&lSave Design","&7Save your current positions and settings"));
         inv.setItem(41,item(Material.KNOWLEDGE_BOOK,"&b&lLoad Design","&7Load your saved design"));
+        inv.setItem(43,item(Material.STONE_BRICK_WALL,"&6&lPath Borders","&7Enabled: &f"+paths.isBorders(player),"&eClick to toggle"));
         inv.setItem(49,item(Material.BARRIER,"&c&lClose"));
         player.openInventory(inv);
     }
@@ -70,6 +71,7 @@ public final class WayMakerMenu implements Listener {
             case 37 -> paths.applyPreset(p);
             case 39 -> paths.saveDesign(p);
             case 41 -> paths.loadDesign(p);
+            case 43 -> paths.toggleBorders(p);
             case 49 -> {p.closeInventory();return;}
             default -> {return;}
         }
