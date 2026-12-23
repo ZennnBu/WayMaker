@@ -1,0 +1,22 @@
+# WayMaker configuration
+settings:
+  max-width: 15
+  default-width: 3
+  preview-points: 80
+  preview-particle: HAPPY_VILLAGER
+  path-material: STONE_BRICKS
+  clear-plants: true
+  max-build-blocks: 12000
+
+messages:
+  prefix: "&6&lWayMaker &8» "
+  no-permission: "&cYou don't have permission to do that."
+  selection-first: "&ePosition 1 selected at &f%x%, %y%, %z%&e."
+  selection-second: "&ePosition 2 selected at &f%x%, %y%, %z%&e. Use &6/waymaker &eto configure your path."
+  need-both: "&cSelect both positions with your WayMaker wand first."
+  path-built: "&aPath created! &7Blocks changed: &f%blocks%"
+  path-undone: "&aYour last path has been undone."
+  nothing-undo: "&cThere is no path to undo."
+  wand-given: "&aWayMaker Wand added to your inventory."
+  reloaded: "&aConfiguration reloaded."
+  too-large: "&cThat path is too large. Reduce the distance or width."
